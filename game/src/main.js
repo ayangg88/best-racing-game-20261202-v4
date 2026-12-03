@@ -18,8 +18,6 @@ const race = createRace(track);
 const audio = createAudio();
 const input = createInput();
 
-let lastBeep = -1;
-
 race.onLap = (lap) => { audio.blip(660, 0.2, 'triangle', 0.2); };
 race.onBoost = () => { audio.boostWhoosh(); };
 race.onJump = () => { audio.blip(300, 0.3, 'sine', 0.2); };
@@ -63,6 +61,7 @@ window.__redrock = {
   get airborne() { return race.airborne; },
   get playerY() { return race.playerY; },
   get results() { return race.results; },
+  get rivals() { return race.rivals.map((r) => ({ name: r.driver.name, z: Math.round(r.z), lap: r.lap, speed: Math.round(r.speed) })); },
   autopilotStep() {
     race.autopilot = true;
     if (race.phase === 'title') startCountdown(race);

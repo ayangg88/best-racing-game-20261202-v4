@@ -5,7 +5,7 @@
 // from the race state, so screenshots are real renders of the game.
 
 import { SEG_LEN, ROAD_HALF, TRACK_LENGTH, DRAW_DISTANCE, CAMERA_HEIGHT, CAMERA_DEPTH, projectPoint, findSegment } from './track.js';
-import { LAPS, fmtTime, kmh, progressOf } from './race.js';
+import { LAPS, GRID_BACK, fmtTime, kmh, progressOf } from './race.js';
 
 const W = 1280;
 const H = 720;
@@ -47,7 +47,7 @@ export function drawFrame(ctx, race, now) {
     return;
   }
   drawWorld(ctx, race, now, false);
-  drawHud(ctx, race);
+  if (race.phase !== 'finished') drawHud(ctx, race);
   if (race.phase === 'countdown') drawCountdown(ctx, race);
   if (race.phase === 'paused') drawPaused(ctx);
   if (race.phase === 'finished') drawResults(ctx, race);
@@ -318,12 +318,11 @@ function drawFinishArch(ctx, seg, race) {
 
 function drawScenery(ctx, seg, spr, race) {
   const scale = seg.p1.screen.scale;
-  if (scale <= 0.001) return;
   const destX = seg.p1.screen.x + scale * spr.offset * ROAD_HALF * (W / 2);
   const destY = seg.p1.screen.y;
   if (destX < -300 || destX > W + 300 || destY > H) return;
-  const w = spr.w * 2200 * scale * (W / 2) / 1000;
-  const h = spr.h * 2200 * scale * (H / 2) / 1000;
+  const w = spr.w * ROAD_HALF * 2 * scale * (W / 2);
+  const h = spr.h * ROAD_HALF * 2 * scale * (H / 2);
   if (w < 2 || h < 2) return;
   ctx.save();
   ctx.globalAlpha = Math.min(1, 0.35 + seg.fog * 0.65);
@@ -391,24 +390,28 @@ function drawSegmentCars(ctx, seg, race) {
     const rSeg = findSegment(race.track.segments, r.z);
     if (rSeg.index !== seg.index) continue;
     const scale = seg.p1.screen.scale;
-    if (scale <= 0.002) continue;
     const carX = seg.p1.screen.x + scale * r.x * ROAD_HALF * (W / 2);
     const carY = seg.p1.screen.y;
-    drawCar(ctx, carX, carY, scale, r.driver, false, r.driver.name, race);
+    // A car's screen size follows the same perspective as the road:
+    // its world width is a fraction of the road width, scaled by the
+    // segment's perspective scale.
+    drawCar(ctx, carX, carY, scale * (W / 2) * 2, r.driver, false, r.driver.name, race);
   }
 }
 
-// A rear-view race car, drawn from canvas shapes and scaled by the
-// segment's perspective scale. Name tags sit on dark plates.
-function drawCar(ctx, x, y, scale, driver, isPlayer, tag, race) {
-  const s = scale * (W / 2) * 0.0011;
+// A rear-view race car, drawn from canvas shapes and sized by s, the
+// perspective size factor. Name tags sit on dark plates.
+function drawCar(ctx, x, y, s, driver, isPlayer, tag, race) {
   if (s < 0.02) return;
   const cw = 210 * s, ch = 105 * s;
   ctx.save();
   ctx.translate(x, y);
-  // Shadow.
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  ctx.beginPath(); ctx.ellipse(0, 4 * s, cw * 0.55, 10 * s, 0, 0, Math.PI * 2); ctx.fill();
+  // Shadow (hidden for the player while airborne: the road shadow in
+  // drawPlayerCar shows the height instead).
+  if (!(race.airborne && isPlayer)) {
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath(); ctx.ellipse(0, 4 * s, cw * 0.55, 10 * s, 0, 0, Math.PI * 2); ctx.fill();
+  }
   // Body.
   ctx.fillStyle = driver.color;
   roundRect(ctx, -cw / 2, -ch, cw, ch * 0.82, 14 * s); ctx.fill();
@@ -455,10 +458,10 @@ function drawCar(ctx, x, y, scale, driver, isPlayer, tag, race) {
 function drawPlayerCar(ctx, race, now) {
   if (race.phase === 'title') return;
   const tilt = race.steer * 0.06;
-  const lift = race.playerY * 0.02;
+  const lift = race.playerY * 0.09;
   const baseY = H - 26 - lift;
   const baseX = W / 2 + race.steer * 14;
-  const scale = 1.05;
+  const scale = 0.74;
   ctx.save();
   ctx.translate(baseX, baseY);
   ctx.rotate(tilt);
@@ -487,6 +490,14 @@ function drawPlayerCar(ctx, race, now) {
   }
   drawCar(ctx, baseX, baseY, scale, { color: '#d21f2b', dark: '#7d1017', name: 'AYANG' }, true, null, race);
   ctx.restore();
+  // While airborne the car's shadow stays on the road and shrinks as
+  // the car climbs, so the jump reads as height, not a camera move.
+  if (race.airborne) {
+    const sh = Math.max(0.35, 1 - lift / 140);
+    ctx.fillStyle = `rgba(0,0,0,${0.4 * sh})`;
+    ctx.beginPath(); ctx.ellipse(baseX, H - 24, 78 * sh, 10 * sh, 0, 0, Math.PI * 2); ctx.fill();
+    textStroke(ctx, 'AIRBORNE!', W / 2, H * 0.42, 44, '#ffd94d', 'center');
+  }
   // Speed lines while boosting.
   if (race.boost > 0) {
     ctx.strokeStyle = 'rgba(255,255,255,0.5)';
@@ -515,7 +526,7 @@ function drawHud(ctx, race) {
   // Top-right: speed + boost meter.
   ctx.fillStyle = 'rgba(20,10,5,0.72)';
   roundRect(ctx, W - 316, 14, 300, 108, 12); ctx.fill();
-  text(ctx, String(kmh(race)), W - 96, 88, 64, '#ffffff', 'right');
+  text(ctx, String(kmh(race)), W - 110, 88, 64, '#ffffff', 'right');
   text(ctx, 'km/h', W - 34, 88, 18, '#ffd94d', 'right', 800);
   const bw = 260, bx = W - 296, by = 96;
   ctx.fillStyle = 'rgba(255,255,255,0.25)';
@@ -523,7 +534,7 @@ function drawHud(ctx, race) {
   const boostPct = race.boost > 0 ? 1 : 0;
   ctx.fillStyle = race.boost > 0 ? '#ff7a00' : '#c9a227';
   roundRect(ctx, bx, by, bw * Math.max(boostPct, race.boost > 0 ? 1 : 0.08), 14, 7); ctx.fill();
-  text(ctx, race.boost > 0 ? 'BOOST!' : 'BOOST PAD', bx + bw, by - 4, 13, '#ffffff', 'right', 800);
+  text(ctx, race.boost > 0 ? 'BOOST!' : 'BOOST PAD', bx, by - 4, 13, '#ffffff', 'left', 800);
 
   drawProgressBar(ctx, race);
   drawMinimap(ctx, race);
@@ -536,10 +547,10 @@ function drawProgressBar(ctx, race) {
   text(ctx, 'RACE', bx, by - 4, 13, '#ffd94d', 'left', 800);
   ctx.fillStyle = 'rgba(255,255,255,0.25)';
   roundRect(ctx, bx, by, bw, 12, 6); ctx.fill();
-  const dots = [{ name: 'AYANG', color: '#ff2e2e', prog: progressOf(race, race.playerZ, race.lap) }];
-  for (const r of race.rivals) dots.push({ name: r.driver.name, color: r.driver.color, prog: progressOf(race, r.z, r.lap) });
+  const dots = [{ name: 'AYANG', color: '#ff2e2e', prog: progressOf(race, race.playerZ, race.completed) }];
+  for (const r of race.rivals) dots.push({ name: r.driver.name, color: r.driver.color, prog: progressOf(race, r.z, r.completed) });
   for (const d of dots) {
-    const t = Math.max(0, Math.min(1, d.prog / (LAPS * TRACK_LENGTH)));
+    const t = Math.max(0, Math.min(1, d.prog / (LAPS * TRACK_LENGTH + GRID_BACK)));
     ctx.fillStyle = d.color;
     ctx.beginPath(); ctx.arc(bx + t * bw, by + 6, 8, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
@@ -555,47 +566,31 @@ function drawMinimap(ctx, race) {
   ctx.fillStyle = 'rgba(20,10,5,0.72)';
   roundRect(ctx, mx - 8, my - 26, mw + 16, mh + 34, 10); ctx.fill();
   text(ctx, 'CANYON LOOP', mx + 4, my - 8, 13, '#ffd94d', 'left', 800);
-  // The loop, traced from the track's own curves.
+  // A stylised canyon loop: an ellipse the four dots travel around,
+  // placed by race progress so the field's shape reads at a glance.
+  const cx = mx + mw / 2, cy = my + mh / 2 + 4;
   ctx.strokeStyle = '#e8c07a';
   ctx.lineWidth = 7;
-  ctx.beginPath();
-  let px = mx + mw / 2, py = my + mh / 2;
-  ctx.moveTo(px, py);
-  let ang = -Math.PI / 2;
-  const segs = race.track.segments;
-  for (let i = 0; i < segs.length; i += 40) {
-    ang += segs[i].curve * 0.055;
-    px += Math.cos(ang) * 5.2;
-    py += Math.sin(ang) * 5.2;
-    ctx.lineTo(px, py);
-  }
-  ctx.closePath(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(cx, cy, 92, 52, 0, 0, Math.PI * 2); ctx.stroke();
   ctx.strokeStyle = 'rgba(255,255,255,0.5)';
   ctx.lineWidth = 1.5;
-  ctx.stroke();
-  // Dots for the four cars.
-  const dots = [{ color: '#ff2e2e', prog: progressOf(race, race.playerZ, race.lap) }];
-  for (const r of race.rivals) dots.push({ color: r.driver.color, prog: progressOf(race, r.z, r.lap) });
-  // Re-walk the loop to place each dot at its progress fraction.
+  ctx.beginPath(); ctx.ellipse(cx, cy, 92, 52, 0, 0, Math.PI * 2); ctx.stroke();
+  const dots = [{ color: '#ff2e2e', prog: progressOf(race, race.playerZ, race.completed) }];
+  for (const r of race.rivals) dots.push({ color: r.driver.color, prog: progressOf(race, r.z, r.completed) });
   for (const d of dots) {
-    const f = Math.max(0, Math.min(1, d.prog / (LAPS * TRACK_LENGTH)));
-    let qx = mx + mw / 2, qy = my + mh / 2, qa = -Math.PI / 2;
-    const steps = Math.floor(f * segs.length / 40);
-    for (let i = 0; i < steps; i += 1) {
-      qa += segs[i * 40].curve * 0.055;
-      qx += Math.cos(qa) * 5.2;
-      qy += Math.sin(qa) * 5.2;
-    }
+    const f = Math.max(0, Math.min(1, d.prog / (LAPS * TRACK_LENGTH + GRID_BACK)));
+    const a = -Math.PI / 2 + f * Math.PI * 2;
     ctx.fillStyle = d.color;
-    ctx.beginPath(); ctx.arc(qx, qy, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + Math.cos(a) * 92, cy + Math.sin(a) * 52, 6, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
   }
 }
 
 function drawCountdown(ctx, race) {
   const label = race.countdown > 0 ? String(race.countdown) : 'GO!';
-  textStroke(ctx, label, W / 2, H * 0.52, 150, race.countdown === 0 ? '#7CFC00' : '#ffffff', 'center');
-  textStroke(ctx, 'LIGHTS OUT — HOLD W TO LAUNCH', W / 2, H * 0.52 - 120, 26, '#ffd94d', 'center');
+  // The big number sits low, clear of the FINISH banner on the arch.
+  textStroke(ctx, label, W / 2, H * 0.66, 120, race.countdown === 0 ? '#7CFC00' : '#ffffff', 'center');
+  textStroke(ctx, 'LIGHTS OUT — HOLD W TO LAUNCH', W / 2, H * 0.66 + 46, 24, '#ffd94d', 'center');
 }
 
 function drawPaused(ctx) {
@@ -638,8 +633,13 @@ function drawTitle(ctx, race) {
 }
 
 function drawResults(ctx, race) {
-  ctx.fillStyle = 'rgba(20,10,5,0.6)';
+  // A solid backdrop: the live world (and the giant FINISH lettering
+  // behind it) must not bleed through the results screen.
+  ctx.fillStyle = '#241610';
   ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#3a2418';
+  ctx.fillRect(0, 0, W, 8);
+  ctx.fillRect(0, H - 8, W, 8);
   const win = race.position === 1;
   textStroke(ctx, win ? '🏆 YOU WIN!' : `YOU FINISHED P${race.position}`, W / 2, 132, 64, win ? '#ffd94d' : '#ffffff', 'center');
   text(ctx, 'RED ROCK RUSH — CANYON GRAND PRIX', W / 2, 172, 20, '#ffffff', 'center', 800);

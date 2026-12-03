@@ -171,5 +171,7 @@ export function projectPoint(p, cameraX, cameraY, cameraZ, width, height) {
 }
 
 export function findSegment(segments, z) {
-  return segments[Math.floor(z / SEG_LEN) % segments.length];
+  const n = segments.length;
+  const i = Math.floor(z / SEG_LEN) % n;
+  return segments[(i + n) % n];
 }

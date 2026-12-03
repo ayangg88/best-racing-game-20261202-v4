@@ -50,6 +50,17 @@ export function stageShot(race, name) {
       (r) => r.lap >= 2 && r.boost > 0.5,
       60 * 120,
     );
+    // Stage the pack just ahead, spread across the road: the shot is a
+    // chase, so the rivals sit in front and the position reads P4.
+    const ahead = [1800, 3600, 5400];
+    const lanes = [-0.65, 0, 0.65];
+    race.rivals.forEach((r, i) => {
+      r.z = race.playerZ + ahead[i];
+      if (r.z >= TRACK_LENGTH) r.z -= TRACK_LENGTH;
+      r.x = lanes[i];
+      r.lane = lanes[i];
+    });
+    race.position = 4;
     return true;
   }
 
@@ -65,6 +76,17 @@ export function stageShot(race, name) {
     );
     // Floor it through the ramp until the car is properly airborne.
     runUntil(race, input, (r) => r.airborne && r.airT > 0.3, 60 * 6);
+    // Stage the pack just ahead of the jump, spread across the road, so
+    // the rivals read in the frame (the autopilot has already passed
+    // them by this point in the lap).
+    const ahead = [1800, 3200, 4600];
+    const lanes = [-0.7, 0.55, -0.35];
+    race.rivals.forEach((r, i) => {
+      r.z = race.playerZ + ahead[i];
+      if (r.z >= TRACK_LENGTH) r.z -= TRACK_LENGTH;
+      r.x = lanes[i];
+      r.lane = lanes[i];
+    });
     return true;
   }
 
