@@ -5,7 +5,7 @@
 // the game's own code at its best: the grid under the rock arch, a
 // boost-pad chase, the car airborne over the canyon gap, the results.
 
-import { TRACK_LENGTH } from './track.js';
+import { SEG_LEN, TRACK_LENGTH } from './track.js';
 import { stepRace, startCountdown } from './race.js';
 
 const DT = 1 / 60;
@@ -41,13 +41,17 @@ export function stageShot(race, name) {
   }
 
   if (name === 'race') {
-    // Lap 2, chasing the pack just as the second boost-pad field fires.
+    // Lap 2, on the second boost-pad field (segment 700) at the head of
+    // the S-curves: the road ahead snakes left then right past the
+    // landmark mesa, with cacti, rocks and bushes lining the road.
+    // The first lap-2 boost (segment 150) is skipped on purpose: the
+    // road there is a single sweeper, and this stretch reads richer.
     startCountdown(race);
     runSteps(race, input, 3 * 60);
     runUntil(
       race,
       input,
-      (r) => r.lap >= 2 && r.boost > 0.5,
+      (r) => r.lap >= 2 && r.playerZ >= 700 * SEG_LEN && r.boost > 0.5,
       60 * 120,
     );
     // Stage the pack just ahead, spread across the road: the shot is a
@@ -91,10 +95,19 @@ export function stageShot(race, name) {
   }
 
   if (name === 'finish') {
-    // A whole race, won by AYANG, frozen on the results screen.
+    // A whole race, won by AYANG, frozen on the results screen — then
+    // rewound to just before the line, so the shot is the crossing
+    // moment: the player car under the giant rock arch, the checkered
+    // line on the road, the HUD fully visible, the results as a
+    // translucent overlay over the live scene.
     startCountdown(race);
     runSteps(race, input, 3 * 60);
     runUntil(race, input, (r) => r.phase === 'finished', 60 * 300);
+    if (race.phase === 'finished') {
+      race.playerZ = TRACK_LENGTH - 1500;
+      race.playerX = 0;
+      race.steer = 0;
+    }
     return race.phase === 'finished';
   }
 

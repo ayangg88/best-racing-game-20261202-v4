@@ -47,7 +47,9 @@ export function drawFrame(ctx, race, now) {
     return;
   }
   drawWorld(ctx, race, now, false);
-  if (race.phase !== 'finished') drawHud(ctx, race);
+  // The HUD stays up on the results screen too: the finish shot is a
+  // translucent overlay over the live race scene, not a blank screen.
+  drawHud(ctx, race);
   if (race.phase === 'countdown') drawCountdown(ctx, race);
   if (race.phase === 'paused') drawPaused(ctx);
   if (race.phase === 'finished') drawResults(ctx, race);
@@ -312,8 +314,13 @@ function drawFinishArch(ctx, seg, race) {
     if (i % 2 === 0) ctx.fillRect(bx + i * sq, by, sq, bh / 2);
     else ctx.fillRect(bx + i * sq, by + bh / 2, sq, bh / 2);
   }
-  const fs = Math.max(18, w1 * 0.34);
-  textStroke(ctx, '★ FINISH ★', x1, by + bh + fs * 0.95, fs, '#ffffff', 'center');
+  // The giant FINISH lettering is hidden while the results screen is
+  // up, so it cannot bleed through the translucent results overlay.
+  // The rock arch and its checkered banner still show.
+  if (race.phase !== 'finished') {
+    const fs = Math.max(18, w1 * 0.34);
+    textStroke(ctx, '★ FINISH ★', x1, by + bh + fs * 0.95, fs, '#ffffff', 'center');
+  }
 }
 
 function drawScenery(ctx, seg, spr, race) {
@@ -559,6 +566,24 @@ function drawProgressBar(ctx, race) {
   ctx.beginPath();
   ctx.moveTo(bx + bw - 4, by - 8); ctx.lineTo(bx + bw + 8, by + 6); ctx.lineTo(bx + bw - 4, by + 20);
   ctx.closePath(); ctx.fill();
+
+  // FINISH marker at the right end of the bar: a checkered flag on a
+  // pole with a FINISH label, so the finish line reads on the HUD.
+  const fx = bx + bw + 6;
+  const fy = by - 20;
+  const fw = 24, fh = 14;
+  for (let cxi = 0; cxi < 4; cxi += 1) {
+    for (let cyi = 0; cyi < 2; cyi += 1) {
+      ctx.fillStyle = (cxi + cyi) % 2 === 0 ? '#111111' : '#ffffff';
+      ctx.fillRect(fx - fw + cxi * (fw / 4), fy + cyi * (fh / 2), fw / 4, fh / 2);
+    }
+  }
+  ctx.strokeStyle = 'rgba(40,10,5,0.85)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(fx - fw, fy, fw, fh);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(fx - 1, fy, 3, 18);
+  text(ctx, 'FINISH', fx - fw - 6, by - 4, 13, '#ffd94d', 'right', 800);
 }
 
 function drawMinimap(ctx, race) {
@@ -633,17 +658,19 @@ function drawTitle(ctx, race) {
 }
 
 function drawResults(ctx, race) {
-  // A solid backdrop: the live world (and the giant FINISH lettering
-  // behind it) must not bleed through the results screen.
-  ctx.fillStyle = '#241610';
+  // A TRANSLUCENT overlay over the live finish-line scene: the road,
+  // the rock arch, the player car and the full HUD stay visible behind
+  // the results, as in the winning v2 finish shot. The giant FINISH
+  // lettering is hidden while this screen is up (see drawFinishArch),
+  // so nothing bleeds through the panel.
+  ctx.fillStyle = 'rgba(16,8,4,0.50)';
   ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#3a2418';
-  ctx.fillRect(0, 0, W, 8);
-  ctx.fillRect(0, H - 8, W, 8);
   const win = race.position === 1;
-  textStroke(ctx, win ? '🏆 YOU WIN!' : `YOU FINISHED P${race.position}`, W / 2, 132, 64, win ? '#ffd94d' : '#ffffff', 'center');
-  text(ctx, 'RED ROCK RUSH — CANYON GRAND PRIX', W / 2, 172, 20, '#ffffff', 'center', 800);
-  text(ctx, `TOTAL ${fmtTime(race.time)}    BEST LAP ${fmtTime(race.bestLap)}`, W / 2, 214, 24, '#ffd94d', 'center', 800);
+  // Header sits low enough to clear the centre-top timer panel: the
+  // trophy must not cover the LAST / BEST lap line.
+  textStroke(ctx, win ? '🏆 YOU WIN!' : `YOU FINISHED P${race.position}`, W / 2, 156, 58, win ? '#ffd94d' : '#ffffff', 'center');
+  textStroke(ctx, 'RED ROCK RUSH — CANYON GRAND PRIX', W / 2, 196, 20, '#ffffff', 'center', 800);
+  textStroke(ctx, `TOTAL ${fmtTime(race.time)}    BEST LAP ${fmtTime(race.bestLap)}`, W / 2, 238, 24, '#ffd94d', 'center', 800);
 
   // Podium.
   const order = race.results.slice(0, 3);
@@ -653,21 +680,24 @@ function drawResults(ctx, race) {
     const r = order[i];
     ctx.fillStyle = r.color;
     roundRect(ctx, px[i], 430 - heights[i], 180, heights[i], 8); ctx.fill();
-    text(ctx, `${i + 1}`, px[i] + 90, 430 - heights[i] - 14, 34, '#ffffff', 'center');
-    text(ctx, r.name, px[i] + 90, 452, 24, '#ffffff', 'center');
+    textStroke(ctx, `${i + 1}`, px[i] + 90, 430 - heights[i] - 14, 34, '#ffffff', 'center');
+    textStroke(ctx, r.name, px[i] + 90, 452, 24, '#ffffff', 'center');
   }
 
-  // Full standings with every driver's finish time.
-  const sx = W / 2 - 330, sy = 500;
-  ctx.fillStyle = 'rgba(20,10,5,0.78)';
-  roundRect(ctx, sx, sy, 660, 44 + race.results.length * 34, 12); ctx.fill();
+  // Full standings with every driver's finish time. A left-side card
+  // (under the 2nd-place podium block), so the player car stays
+  // visible at bottom-centre and the progress bar / minimap stay clear.
+  const sx = 16, sy = 460;
+  ctx.fillStyle = 'rgba(20,10,5,0.88)';
+  roundRect(ctx, sx, sy, 540, 44 + race.results.length * 33, 12); ctx.fill();
   text(ctx, 'FINAL STANDINGS', sx + 20, sy + 30, 18, '#ffd94d', 'left', 800);
   race.results.forEach((r, i) => {
-    const y = sy + 62 + i * 34;
+    const y = sy + 62 + i * 33;
     ctx.fillStyle = r.color;
     ctx.beginPath(); ctx.arc(sx + 34, y - 7, 9, 0, Math.PI * 2); ctx.fill();
     text(ctx, `${i + 1}.  ${r.name}${r.you ? '  (YOU)' : ''}`, sx + 54, y, 20, '#ffffff', 'left', 800);
-    text(ctx, fmtTime(r.time), sx + 640, y, 20, '#ffffff', 'right', 800);
+    text(ctx, fmtTime(r.time), sx + 520, y, 20, '#ffffff', 'right', 800);
   });
-  text(ctx, 'PRESS R TO RACE AGAIN', W / 2, H - 24, 20, '#ffd94d', 'center', 800);
+  // Bottom-right footer, clear of the player car and the minimap.
+  textStroke(ctx, 'PRESS R TO RACE AGAIN', W - 16, H - 8, 20, '#ffd94d', 'right', 800);
 }

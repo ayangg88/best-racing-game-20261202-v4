@@ -102,6 +102,30 @@ function scatterScenery(segments) {
   for (const [at, kind, side, off] of [[180, 'mesa', -1, 3.1], [640, 'mesa', 1, 3.3], [880, 'mesa', -1, 2.9], [1060, 'butte', 1, 2.6]]) {
     segments[at].sprites.push({ kind, offset: side * off, w: 1.5, h: 0.8, shade: 1 });
   }
+  // Extra roadside detail on the S-curves (segments 760-920), the race
+  // shot's stretch: close cacti, boulders and bushes plus a butte and a
+  // mesa framing the bends, so the mid-field reads rich, not empty.
+  // Fixed placements (deterministic). No other shot sees this range:
+  // the start/finish cameras look at segments 0-211, the jump at 512+.
+  for (const [at, kind, side, off, w, h] of [
+    [760, 'bush', -1, 1.25, 0.22, 0.12],
+    [770, 'cactus', -1, 1.35, 0.16, 0.3],
+    [780, 'rock', 1, 1.25, 0.3, 0.16],
+    [795, 'cactus', 1, 1.5, 0.16, 0.3],
+    [800, 'butte', -1, 2.2, 0.6, 0.45],
+    [810, 'bush', 1, 1.3, 0.22, 0.12],
+    [820, 'cactus', -1, 1.3, 0.16, 0.3],
+    [830, 'rock', -1, 1.3, 0.3, 0.16],
+    [845, 'cactus', 1, 1.6, 0.16, 0.3],
+    [850, 'mesa', 1, 3.0, 1.1, 0.6],
+    [860, 'bush', -1, 1.25, 0.22, 0.12],
+    [870, 'cactus', -1, 1.4, 0.16, 0.3],
+    [880, 'rock', 1, 1.5, 0.3, 0.16],
+    [895, 'cactus', 1, 1.35, 0.16, 0.3],
+    [905, 'bush', 1, 1.3, 0.22, 0.12],
+  ]) {
+    segments[at].sprites.push({ kind, offset: side * off, w, h, shade: 1 });
+  }
 }
 
 export function buildTrack() {
